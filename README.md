@@ -172,7 +172,29 @@ docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
 
 ---
 
-## 6. CI/CD & Daily Job Logs
+## 6. Test Suite (15 Offline Unit Tests)
+
+All unit tests run completely offline via `pytest` (no `GEMINI_API_KEY` or network access required) and are executed automatically in CI on every push and pull request.
+
+| Test File | # | Cases Covered |
+| :--- | :-: | :--- |
+| `tests/test_markdown_cleaner.py` | 5 | • Slug generation prefers URL segment and falls back to sanitized title<br/>• Strips `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, and empty `<a name="">` anchors while preserving headings, relative links, and fenced code blocks<br/>• Embeds canonical `Article URL:` and `Updated At:` header<br/>• Writes processed article to `<slug>.md` |
+| `tests/test_chunker.py` | 4 | • Token estimation handles empty, whitespace, and normal text<br/>• Injects `> Context:` header under `##` headings only outside code blocks<br/>• Keeps long fenced code blocks intact and attaches `Article` / `Article URL` header to every chunk<br/>• Splits oversized paragraphs on word boundaries with overlapping words across adjacent chunks |
+| `tests/test_delta_sync.py` | 3 | • Deterministic 12-char SHA-256 hash & remote `display_name` round-trip encoding/parsing<br/>• Rejects untracked remote filenames safely<br/>• Classifies `added`, `updated`, and `skipped` accurately |
+| `tests/test_scraper.py` | 2 | • Follows Zendesk `next_page` pagination while filtering out `draft=True` and empty bodies<br/>• Merges supplemental YouTube search results with deduplication by `article_id` |
+| `tests/test_pipeline.py` | 1 | • End-to-end `run_sync()` lifecycle with mocked scraper & vector store: cold run (`added=2`), unchanged rerun (`skipped=2`), and modified article (`updated=1`, deletes old doc & uploads new) |
+
+```bash
+# Run all tests with verbose output
+pytest -v
+
+# Check PEP 8 / lint rules
+ruff check .
+```
+
+---
+
+## 7. CI/CD & Daily Job Logs
 
 - **Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs on every push and pull request to `main` — executes `ruff check .`, `pytest`, and `docker build -t kb-rag-sync:ci .`.
   - Runs: [GitHub Actions — CI](https://github.com/duc19092005/WebCrawer/actions/workflows/ci.yml)
@@ -181,7 +203,7 @@ docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
 
 ---
 
-## 7. Assistant Demo & Why a Custom Web UI Was Built
+## 8. Assistant Demo & Why a Custom Web UI Was Built
 
 > **Why not a screenshot directly from Google AI Studio's chat UI?**
 > Google AI Studio's default web chat interface (`aistudio.google.com/prompts/new_chat`) currently does **not** expose a UI selector to attach an existing API-created **File Search Store** (`fileSearchStores/...`). In other words, Google's managed RAG File Search tool is **API-only** — requests sent from the default web chat UI cannot automatically read documents stored inside `fileSearchStores/supportkbstore-eozwabqn486s`.

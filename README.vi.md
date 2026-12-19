@@ -172,7 +172,29 @@ docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
 
 ---
 
-## 6. CI/CD & Daily Job Logs
+## 6. Bộ Kiểm Thử (15 Unit Tests Offline)
+
+Toàn bộ unit tests chạy offline bằng `pytest` (**không** cần `GEMINI_API_KEY` hay mạng) và được CI tự động chạy mỗi khi push hoặc tạo Pull Request.
+
+| File Test | # | Các Case Đã Kiểm Thử |
+| :--- | :-: | :--- |
+| `tests/test_markdown_cleaner.py` | 5 | • Sinh slug ưu tiên đoạn cuối URL và fallback về title đã chuẩn hóa<br/>• Xóa `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, thẻ neo rỗng `<a name="">` nhưng giữ nguyên headings, relative links và code blocks<br/>• Gắn header chuẩn `Article URL:` và `Updated At:` đầu file<br/>• Lưu đúng file `<slug>.md` vào thư mục đích |
+| `tests/test_chunker.py` | 4 | • Ước lượng token chính xác cho chuỗi rỗng, khoảng trắng và văn bản thường<br/>• Chỉ chèn `> Context:` dưới heading `##` ở ngoài code block<br/>• Giữ nguyên khối code block dài (không cắt ngang) và gắn header `Article` / `Article URL` cho mọi chunk<br/>• Tách đoạn văn quá dài theo ranh giới từ và có phần overlap lặp lại giữa 2 chunk liên tiếp |
+| `tests/test_delta_sync.py` | 3 | • Tính hash SHA-256 12 ký tự và encode/parse hai chiều `display_name` trên store<br/>• Bỏ qua an toàn các tên file remote không đúng định dạng quản lý<br/>• Phân loại chính xác `added`, `updated`, và `skipped` |
+| `tests/test_scraper.py` | 2 | • Phân trang `next_page` của Zendesk API và lọc bỏ bài `draft=True` hoặc `body` rỗng<br/>• Tự gộp thêm kết quả search YouTube và khử trùng theo `article_id` |
+| `tests/test_pipeline.py` | 1 | • Test end-to-end vòng đời `run_sync()` (mock scraper & vector store): chạy lần đầu (`added=2`), chạy lại không đổi (`skipped=2`), và sửa 1 bài (`updated=1`, xóa bản cũ rồi upload bản mới) |
+
+```bash
+# Chạy toàn bộ test (hiển thị chi tiết từng case)
+pytest -v
+
+# Kiểm tra chuẩn PEP 8 / lint
+ruff check .
+```
+
+---
+
+## 7. CI/CD & Daily Job Logs
 
 - **CI Pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Tự động chạy mỗi lần push/PR vào nhánh `main` — kiểm tra `ruff check .`, chạy `pytest`, và xác nhận `docker build -t kb-rag-sync:ci .` thành công.
   - Link runs: [GitHub Actions — CI](https://github.com/duc19092005/WebCrawer/actions/workflows/ci.yml)
@@ -181,7 +203,7 @@ docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
 
 ---
 
-## 7. Ảnh Chụp Trợ Lý & Lý Do Tự Dựng Giao Diện Chat
+## 8. Ảnh Chụp Trợ Lý & Lý Do Tự Dựng Giao Diện Chat
 
 > **Giải thích vì sao không chụp trực tiếp từ giao diện chat của Google AI Studio:**
 > Giao diện web chat mặc định của **Google AI Studio** (`aistudio.google.com/prompts/new_chat`) hiện **chưa hỗ trợ gắn trực tiếp một File Search Store đã tạo qua API** (`fileSearchStores/...`). Tính năng RAG **File Search Store** của Google hiện là **API-only** — tức là mọi request gửi từ giao diện chat web mặc định đều không tự đọc được dữ liệu trong `fileSearchStores/supportkbstore-eozwabqn486s`.
