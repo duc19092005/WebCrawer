@@ -1,0 +1,40 @@
+name: Daily Knowledge-Base Sync
+
+on:
+  schedule:
+    # Runs once daily at 02:00 UTC
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t kb-rag-sync:latest .
+
+      - name: Run sync container
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VECTOR_STORE_NAME: ${{ vars.VECTOR_STORE_NAME || 'support-kb-store' }}
+          ARTICLE_LIMIT: ${{ vars.ARTICLE_LIMIT || '40' }}
+        run: |
+          set -o pipefail
+          docker run --rm \
+            -e GEMINI_API_KEY \
+            -e VECTOR_STORE_NAME \
+            -e ARTICLE_LIMIT \
+            kb-rag-sync:latest main.py 2>&1 | tee last_run.log
+
+      - name: Upload last run log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-sync-log
+          path: last_run.log
+          retention-days: 30
