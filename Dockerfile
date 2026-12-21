@@ -9,7 +9,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY main.py .
+COPY chat_ui.py .
 COPY src/ ./src/
+COPY web/ ./web/
+
+EXPOSE 8000
 
 ENTRYPOINT ["python"]
 CMD ["main.py"]
