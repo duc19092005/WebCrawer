@@ -165,9 +165,19 @@ python chat_ui.py
 ruff check .
 pytest
 
-# 6. Build & chạy bằng Docker (chạy 1 lượt rồi thoát exit 0)
+# 6. Build Docker image (hỗ trợ cả pipeline sync lẫn web chat UI)
 docker build -t kb-rag-sync .
-docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
+
+# 6a. Chạy pipeline sync bằng Docker (chạy 1 lượt rồi thoát exit 0)
+docker run --rm -e GEMINI_API_KEY="your_gemini_api_key" kb-rag-sync main.py
+
+# 6b. Chạy giao diện web chat bằng Docker (mở http://127.0.0.1:8000)
+docker run --rm -p 8000:8000 \
+  --env-file .env \
+  -e CHAT_UI_HOST=0.0.0.0 \
+  kb-rag-sync chat_ui.py
+# Hoặc truyền API key trực tiếp thay vì --env-file:
+# docker run --rm -p 8000:8000 -e GEMINI_API_KEY="your_gemini_api_key" -e CHAT_UI_HOST=0.0.0.0 kb-rag-sync chat_ui.py
 ```
 
 ---

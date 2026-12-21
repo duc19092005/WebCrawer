@@ -165,9 +165,19 @@ python chat_ui.py
 ruff check .
 pytest
 
-# 6. Build and run via Docker (runs once and exits 0)
+# 6. Build the Docker image (supports both sync pipeline and web chat UI)
 docker build -t kb-rag-sync .
-docker run --rm -e API_KEY="your_gemini_api_key" kb-rag-sync main.py
+
+# 6a. Run the sync pipeline via Docker (runs once and exits 0)
+docker run --rm -e GEMINI_API_KEY="your_gemini_api_key" kb-rag-sync main.py
+
+# 6b. Run the Gemini-style web chat UI via Docker (open http://127.0.0.1:8000)
+docker run --rm -p 8000:8000 \
+  --env-file .env \
+  -e CHAT_UI_HOST=0.0.0.0 \
+  kb-rag-sync chat_ui.py
+# Or pass the key directly instead of --env-file:
+# docker run --rm -p 8000:8000 -e GEMINI_API_KEY="your_gemini_api_key" -e CHAT_UI_HOST=0.0.0.0 kb-rag-sync chat_ui.py
 ```
 
 ---
