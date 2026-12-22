@@ -5,6 +5,7 @@ from pathlib import Path
 from src.markdown_cleaner import (
     build_slug,
     clean_html_to_markdown,
+    enrich_markdown_with_section_context,
     format_article_markdown,
     write_article_file,
 )
@@ -80,3 +81,20 @@ def test_write_article_file_creates_slug_markdown(tmp_path: Path) -> None:
 
     assert saved_path == tmp_path / "101-youtube-setup.md"
     assert saved_path.read_text(encoding="utf-8") == "# YouTube Setup\n"
+
+
+def test_enrich_markdown_injects_context_only_outside_code_blocks() -> None:
+    markdown = (
+        "# Title\n\n"
+        "## Real Heading\n"
+        "Body text.\n\n"
+        "```markdown\n"
+        "## Heading Inside Code\n"
+        "```\n"
+    )
+    enriched = enrich_markdown_with_section_context(
+        markdown, title="YouTube Guide", article_url="https://example.com/yt"
+    )
+
+    assert enriched.count("> Context: YouTube Guide | Article URL: https://example.com/yt") == 1
+    assert "## Heading Inside Code\n```" in enriched

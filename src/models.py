@@ -1,4 +1,4 @@
-"""Domain models for articles, chunks, remote documents, and sync statistics."""
+"""Domain models for articles, remote documents, and sync statistics."""
 
 from __future__ import annotations
 
@@ -15,16 +15,6 @@ class RawArticle:
     html_url: str
     updated_at: str
     body_html: str
-
-
-@dataclass(frozen=True)
-class DocumentChunk:
-    """A single context-enriched Markdown chunk ready for embedding."""
-
-    index: int
-    section: str
-    content: str
-    token_count: int
 
 
 @dataclass(frozen=True)

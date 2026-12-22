@@ -37,10 +37,9 @@ WebCrawer/
 ├── chat_ui.py                     # Web server chat local phong cách Gemini (stdlib http.server)
 ├── src/
 │   ├── config.py                  # Dataclass Settings đọc & validate biến môi trường / .env
-│   ├── models.py                  # Dataclasses: RawArticle, DocumentChunk, ProcessedArticle, SyncStats
+│   ├── models.py                  # Dataclasses: RawArticle, ProcessedArticle, RemoteDocument, SyncStats
 │   ├── scraper.py                 # Client Zendesk API (phân trang, retry, tự gộp bài YouTube)
-│   ├── markdown_cleaner.py        # Làm sạch HTML bằng BeautifulSoup + markdownify & tạo slug
-│   ├── chunker.py                 # Chunking 3 lớp: theo heading + header ngữ cảnh + overlap
+│   ├── markdown_cleaner.py        # Làm sạch HTML bằng BeautifulSoup + markdownify, header ngữ cảnh & slug
 │   ├── delta_sync.py              # Tính SHA-256 & phân loại added / updated / skipped
 │   ├── vector_store.py            # GeminiFileSearchClient (create/list/upload/delete/query)
 │   └── assistant_query.py         # CLI hỏi đáp với nguyên văn System Prompt của đề
@@ -48,9 +47,8 @@ WebCrawer/
 │   ├── index.html                 # Bố cục giao diện chat kiểu Gemini
 │   ├── styles.css                 # Giao diện Dark / Light, responsive, hiệu ứng loading
 │   └── app.js                     # Render Markdown an toàn, citation chips, copy, đổi theme
-├── tests/                         # 15 unit tests offline bằng pytest
+├── tests/                         # 12 unit tests offline bằng pytest
 │   ├── test_markdown_cleaner.py
-│   ├── test_chunker.py
 │   ├── test_delta_sync.py
 │   ├── test_scraper.py
 │   └── test_pipeline.py
@@ -91,14 +89,12 @@ WebCrawer/
   <Nội dung Markdown sạch>
   ```
 
-### Bước 3 — Chiến lược Chunking 3 lớp chống mất ngữ cảnh (`src/chunker.py` & `src/vector_store.py`)
-Để không bao giờ cắt ngang từ hoặc làm mất ngữ cảnh khi RAG chỉ truy xuất 1 đoạn đơn lẻ:
-1. **Cắt theo cấu trúc ngữ nghĩa (Structure-aware):** Ưu tiên tách theo heading (`##`, `###`) và đoạn văn (`\n\n`). Các khối `code block` (` ```...``` `) được giữ nguyên khối, không cắt ngang.
-2. **Bơm ngữ cảnh vào từng mục (Contextual Header Injection):** Chèn dòng `> Context: <Title> | Article URL: <url>` ngay dưới mỗi heading `##` (ngoài code block) và gắn header `Article / Section / Article URL` cho từng chunk logic. Dù chunk nằm giữa bài vẫn giữ trọn tên bài và URL trích dẫn.
-3. **Ngân sách Token + Gối đầu (Overlap):** Upload kèm cấu hình `chunking_config.white_space_config` của Gemini:
-   - `max_tokens_per_chunk = 500` (~350–400 từ, luôn cắt ở ranh giới khoảng trắng).
-   - `max_overlap_tokens = 100` (gối đầu 20% để không đứt ý ở ranh giới giữa 2 chunk liên tiếp).
-- In log số lượng `files_embedded` và `chunks_embedded` ở cuối mỗi lần chạy.
+### Bước 3 — Bơm ngữ cảnh & Chunking phía Server (`src/markdown_cleaner.py` & `src/vector_store.py`)
+- **Bơm ngữ cảnh vào từng mục:** Chèn dòng `> Context: <Title> | Article URL: <url>` ngay dưới mỗi heading `##` (ngoài code block) để dù chunk nằm giữa bài vẫn giữ trọn tên bài và URL trích dẫn.
+- **Chunking quản lý bởi Gemini + Gối đầu (Overlap):** Upload file Markdown kèm `chunking_config.white_space_config`:
+  - `max_tokens_per_chunk = 500` (~350–400 từ, luôn cắt ở ranh giới khoảng trắng).
+  - `max_overlap_tokens = 100` (gối đầu 20% để không đứt ý ở ranh giới giữa 2 chunk liên tiếp).
+- In log `files_embedded` và số lượng `chunks_embedded` ước tính ở cuối mỗi lần chạy.
 
 ### Bước 4 — Đồng bộ Delta không trạng thái (`src/delta_sync.py`)
 - Tính mã băm SHA-256 (12 ký tự hex) từ nội dung Markdown sau khi làm sạch.
@@ -161,7 +157,7 @@ python -m src.assistant_query "How do I add a YouTube video?"
 # 4. Mở giao diện web chat phong cách Gemini (truy cập http://127.0.0.1:8000)
 python chat_ui.py
 
-# 5. Kiểm tra lint và chạy 15 unit tests offline (không cần API key)
+# 5. Kiểm tra lint và chạy 12 unit tests offline (không cần API key)
 ruff check .
 pytest
 
@@ -182,14 +178,13 @@ docker run --rm -p 8000:8000 \
 
 ---
 
-## 6. Bộ Kiểm Thử (15 Unit Tests Offline)
+## 6. Bộ Kiểm Thử (12 Unit Tests Offline)
 
 Toàn bộ unit tests chạy offline bằng `pytest` (**không** cần `GEMINI_API_KEY` hay mạng) và được CI tự động chạy mỗi khi push hoặc tạo Pull Request.
 
 | File Test | # | Các Case Đã Kiểm Thử |
 | :--- | :-: | :--- |
-| `tests/test_markdown_cleaner.py` | 5 | • Sinh slug ưu tiên đoạn cuối URL và fallback về title đã chuẩn hóa<br/>• Xóa `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, thẻ neo rỗng `<a name="">` nhưng giữ nguyên headings, relative links và code blocks<br/>• Gắn header chuẩn `Article URL:` và `Updated At:` đầu file<br/>• Lưu đúng file `<slug>.md` vào thư mục đích |
-| `tests/test_chunker.py` | 4 | • Ước lượng token chính xác cho chuỗi rỗng, khoảng trắng và văn bản thường<br/>• Chỉ chèn `> Context:` dưới heading `##` ở ngoài code block<br/>• Giữ nguyên khối code block dài (không cắt ngang) và gắn header `Article` / `Article URL` cho mọi chunk<br/>• Tách đoạn văn quá dài theo ranh giới từ và có phần overlap lặp lại giữa 2 chunk liên tiếp |
+| `tests/test_markdown_cleaner.py` | 6 | • Sinh slug ưu tiên đoạn cuối URL và fallback về title đã chuẩn hóa<br/>• Xóa `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, thẻ neo rỗng `<a name="">` nhưng giữ nguyên headings, relative links và code blocks<br/>• Gắn header chuẩn `Article URL:` và `Updated At:` đầu file<br/>• Chỉ chèn `> Context:` dưới heading `##` ở ngoài code block<br/>• Lưu đúng file `<slug>.md` vào thư mục đích |
 | `tests/test_delta_sync.py` | 3 | • Tính hash SHA-256 12 ký tự và encode/parse hai chiều `display_name` trên store<br/>• Bỏ qua an toàn các tên file remote không đúng định dạng quản lý<br/>• Phân loại chính xác `added`, `updated`, và `skipped` |
 | `tests/test_scraper.py` | 2 | • Phân trang `next_page` của Zendesk API và lọc bỏ bài `draft=True` hoặc `body` rỗng<br/>• Tự gộp thêm kết quả search YouTube và khử trùng theo `article_id` |
 | `tests/test_pipeline.py` | 1 | • Test end-to-end vòng đời `run_sync()` (mock scraper & vector store): chạy lần đầu (`added=2`), chạy lại không đổi (`skipped=2`), và sửa 1 bài (`updated=1`, xóa bản cũ rồi upload bản mới) |

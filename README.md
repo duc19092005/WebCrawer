@@ -14,7 +14,7 @@ An end-to-end, containerized pipeline that collects support documentation from t
 ```mermaid
 flowchart LR
     A["Zendesk Help Center API<br/>(public JSON, no key needed)"] --> B["HTML → Clean Markdown<br/>(strip nav/ads + embed URL)"]
-    B --> C["3-Layer Chunker<br/>(Structure + Context + Overlap)"]
+    B --> C["Context Injection<br/>+ Gemini Chunking"]
     C --> D["Stateless SHA-256<br/>Delta Detection"]
     D -->|"added / updated only"| E["Google Gemini<br/>File Search Store"]
     F["GitHub Actions<br/>Daily Cron (Docker)"] -.-> A
@@ -37,10 +37,9 @@ WebCrawer/
 ├── chat_ui.py                     # Local Gemini-style web chat server (stdlib http.server)
 ├── src/
 │   ├── config.py                  # Settings dataclass loaded & validated from env / .env
-│   ├── models.py                  # Dataclasses: RawArticle, DocumentChunk, ProcessedArticle, SyncStats
+│   ├── models.py                  # Dataclasses: RawArticle, ProcessedArticle, RemoteDocument, SyncStats
 │   ├── scraper.py                 # Zendesk API client (pagination, retry, YouTube guide merge)
-│   ├── markdown_cleaner.py        # BeautifulSoup + markdownify normalization & slug generator
-│   ├── chunker.py                 # 3-layer chunker: structure-aware + context header + overlap
+│   ├── markdown_cleaner.py        # BeautifulSoup + markdownify normalization, context headers & slug
 │   ├── delta_sync.py              # SHA-256 hashing & added / updated / skipped classifier
 │   ├── vector_store.py            # GeminiFileSearchClient (create/list/upload/delete/query)
 │   └── assistant_query.py         # CLI query helper with the verbatim OptiBot system prompt
@@ -48,9 +47,8 @@ WebCrawer/
 │   ├── index.html                 # Gemini-inspired chat UI layout
 │   ├── styles.css                 # Dark / Light theme, responsive layout, animations
 │   └── app.js                     # Safe Markdown renderer, citation chips, copy, theme toggle
-├── tests/                         # 15 offline pytest unit tests
+├── tests/                         # 12 offline pytest unit tests
 │   ├── test_markdown_cleaner.py
-│   ├── test_chunker.py
 │   ├── test_delta_sync.py
 │   ├── test_scraper.py
 │   └── test_pipeline.py
@@ -91,14 +89,12 @@ WebCrawer/
   <Clean Markdown body>
   ```
 
-### Step 3 — 3-Layer Chunking Strategy (`src/chunker.py` & `src/vector_store.py`)
-To prevent mid-word slicing or loss of context when an isolated chunk is retrieved:
-1. **Structure-aware splitting:** Splits by Markdown headings (`##`, `###`) and paragraphs (`\n\n`). Fenced code blocks (` ```...``` `) are treated as atomic blocks and never cut in half.
-2. **Contextual header injection:** Injects `> Context: <Title> | Article URL: <url>` immediately under every `##` heading (outside code blocks), and prepends `Article / Section / Article URL` to each logical chunk. Even a middle-of-article chunk retains full identity and citation link.
-3. **Token budget + overlap:** Uploads files with Gemini's `chunking_config.white_space_config`:
-   - `max_tokens_per_chunk = 500` (~350–400 words, respecting word boundaries).
-   - `max_overlap_tokens = 100` (20% overlap so boundary sentences retain continuity across adjacent chunks).
-- Logs estimated `files_embedded` and `chunks_embedded` on every sync run.
+### Step 3 — Context Injection & Server-Side Chunking (`src/markdown_cleaner.py` & `src/vector_store.py`)
+- **Contextual header injection:** Injects `> Context: <Title> | Article URL: <url>` under every `##` heading (outside fenced code blocks) so even a middle-of-article chunk retains full identity and citation link.
+- **Managed token chunking + overlap:** Uploads each Markdown file with Gemini's `chunking_config.white_space_config`:
+  - `max_tokens_per_chunk = 500` (~350–400 words, respecting word boundaries).
+  - `max_overlap_tokens = 100` (20% overlap so boundary sentences retain continuity across adjacent chunks).
+- Logs `files_embedded` and estimated `chunks_embedded` on every sync run.
 
 ### Step 4 — Stateless Delta Sync (`src/delta_sync.py`)
 - Computes a deterministic 12-character SHA-256 digest of the normalized Markdown content.
@@ -161,7 +157,7 @@ python -m src.assistant_query "How do I add a YouTube video?"
 # 4. Launch the local Gemini-style web chat UI (open http://127.0.0.1:8000)
 python chat_ui.py
 
-# 5. Lint & run offline unit tests (15 tests, no API key required)
+# 5. Lint & run offline unit tests (12 tests, no API key required)
 ruff check .
 pytest
 
@@ -182,14 +178,13 @@ docker run --rm -p 8000:8000 \
 
 ---
 
-## 6. Test Suite (15 Offline Unit Tests)
+## 6. Test Suite (12 Offline Unit Tests)
 
 All unit tests run completely offline via `pytest` (no `GEMINI_API_KEY` or network access required) and are executed automatically in CI on every push and pull request.
 
 | Test File | # | Cases Covered |
 | :--- | :-: | :--- |
-| `tests/test_markdown_cleaner.py` | 5 | • Slug generation prefers URL segment and falls back to sanitized title<br/>• Strips `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, and empty `<a name="">` anchors while preserving headings, relative links, and fenced code blocks<br/>• Embeds canonical `Article URL:` and `Updated At:` header<br/>• Writes processed article to `<slug>.md` |
-| `tests/test_chunker.py` | 4 | • Token estimation handles empty, whitespace, and normal text<br/>• Injects `> Context:` header under `##` headings only outside code blocks<br/>• Keeps long fenced code blocks intact and attaches `Article` / `Article URL` header to every chunk<br/>• Splits oversized paragraphs on word boundaries with overlapping words across adjacent chunks |
+| `tests/test_markdown_cleaner.py` | 6 | • Slug generation prefers URL segment and falls back to sanitized title<br/>• Strips `<script>`, `<style>`, `<nav>`, `<aside>`, `<footer>`, and empty `<a name="">` anchors while preserving headings, relative links, and fenced code blocks<br/>• Embeds canonical `Article URL:` and `Updated At:` header<br/>• Injects `> Context:` header under `##` headings only outside code blocks<br/>• Writes processed article to `<slug>.md` |
 | `tests/test_delta_sync.py` | 3 | • Deterministic 12-char SHA-256 hash & remote `display_name` round-trip encoding/parsing<br/>• Rejects untracked remote filenames safely<br/>• Classifies `added`, `updated`, and `skipped` accurately |
 | `tests/test_scraper.py` | 2 | • Follows Zendesk `next_page` pagination while filtering out `draft=True` and empty bodies<br/>• Merges supplemental YouTube search results with deduplication by `article_id` |
 | `tests/test_pipeline.py` | 1 | • End-to-end `run_sync()` lifecycle with mocked scraper & vector store: cold run (`added=2`), unchanged rerun (`skipped=2`), and modified article (`updated=1`, deletes old doc & uploads new) |

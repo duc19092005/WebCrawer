@@ -75,6 +75,23 @@ def format_article_markdown(article: RawArticle) -> str:
     return "\n".join(header_lines) + body_markdown + "\n"
 
 
+def enrich_markdown_with_section_context(
+    markdown_text: str,
+    title: str,
+    article_url: str,
+) -> str:
+    """Inject a compact context reference under each H2 heading outside code blocks."""
+    lines: list[str] = []
+    in_code_block = False
+    for line in markdown_text.splitlines():
+        if line.strip().startswith("```"):
+            in_code_block = not in_code_block
+        lines.append(line)
+        if not in_code_block and line.startswith("## "):
+            lines.append(f"> Context: {title} | Article URL: {article_url}")
+    return "\n".join(lines) + "\n"
+
+
 def write_article_file(article: ProcessedArticle, output_dir: Path) -> Path:
     """Persist a processed article as `<slug>.md` inside `output_dir`."""
     output_dir.mkdir(parents=True, exist_ok=True)
